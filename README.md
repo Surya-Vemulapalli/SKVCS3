@@ -1,136 +1,127 @@
-# DS4002 Project 3: Airbnb Photo Quality and Nightly Price in NYC
+# Do Better Photos Mean Higher Prices? Airbnb Listings in New York City
 
-This project tests whether the quality of an Airbnb listing's main photo is related to its nightly price in New York City. A random sample of about 2,000 listings from the Inside Airbnb NYC scrape (September 2026) is used. Each listing's main photo is scored by three image-quality models (MUSIQ-KonIQ, MUSIQ-AVA and CLIP-IQA), and nested regression models predict log nightly price from listing details with and without the photo scores.
+*DS4002 Project 3 (case study)*
 
-## Contents of this repository
+When you browse Airbnb, the first thing you see is each listing's main photo. This project asks a simple question: **do listings with better-looking photos charge more per night?**
+
+To find out, we use about 2,000 New York City listings from Inside Airbnb, a public dataset collected in September 2026. A computer rates each listing's main photo using three image-quality models (MUSIQ-KonIQ, MUSIQ-AVA and CLIP-IQA). Then we build regression models that predict a listing's nightly price:
+- one using only the listing's details (room type, number of bedrooms, borough, and so on), and
+- one that also uses the photo ratings.
+
+If adding the photo ratings makes the price predictions noticeably better, photo quality is linked to price.
+
+### Words you'll see
+
+| Term | What it means here |
+|---|---|
+| Regression model | A formula that predicts one number (price) from other information about a listing. |
+| Log price | The natural logarithm of the price. Using it means the models talk about *percentage* changes in price, and a few very expensive listings don't dominate. |
+| Training set / test set | We build the models on 80% of the listings (training) and check how well they predict the other 20%, which they have never seen (test). |
+| Standardized score | A photo rating rescaled so that its average is 0 and a one-unit change means "one standard deviation better." This puts the three ratings on the same scale. |
+| p-value | Roughly, how surprising a result would be if photos had no real link to price. Below 0.05 counts as statistically significant. |
+| R² | The share of the variation in (log) price that a model explains, from 0 to 1. ΔR² is how much it goes up when the photo ratings are added. |
+| MAE | Mean absolute error: on average, how many dollars a model's price prediction is off by. |
+| Bootstrap confidence interval | A range for a result, found by re-sampling the test listings 1,000 times. If the range includes 0, the improvement could be due to chance. |
+| GPU | Graphics processor. It rates photos much faster than the regular processor (CPU). |
+
+## What's in this repository
 
 | Folder / file | What it holds |
 |---|---|
 | `CS3 Hook Document.pdf` | The hook: the question this case study asks and how to approach it. |
 | `Supplemental Materials/` | Background material on the topic and the methods. |
-| `SCRIPTS/` | All code, in one notebook: `analysis_pipeline.ipynb` runs every step from the raw data to the final results, in order (steps 1–9). |
-| `DATA/` | The raw Inside Airbnb file (`DATA/raw/listings.csv`, 29,918 listings) and `DATA/README.md`, which holds the metadata: provenance, license, ethics, data dictionary and plots. The listing sample, the photo scores and the final analysis dataset are **created by the notebook** and are not in the repository. |
-| `OUTPUT/` | Results: fitted models, tables and figures. **Created by the notebook**; not in the repository. |
-| `requirements.txt` | Python packages, with the exact versions used. |
-| `LICENSE.md` | License for this repository. |
+| `SCRIPTS/` | All of the code, in one Jupyter notebook: `analysis_pipeline.ipynb`. It runs every step, in order, from the raw data to the final results. |
+| `DATA/` | The raw Inside Airbnb data (`DATA/raw/listings.csv`, 29,918 listings) and `DATA/README.md`, which explains where the data comes from, what each column means, and the ethical and license considerations. |
+| `requirements.txt` | The Python packages the code needs, with the exact versions we used. |
+| `LICENSE.md` | The license for this repository (MIT). |
 
-**Results are not included.** Everything the notebook creates (`DATA/intermediate/`, `DATA/final/` and `OUTPUT/`) is listed in `.gitignore`, so you reproduce the results by running the notebook. **Photos are not included either:** listing photos are copyrighted by their owners, so `DATA/photos/` is also git-ignored. Step 1 of the notebook downloads them again from Airbnb's servers.
+**The results are not included; you create them.** Running the notebook builds everything else: the listing sample, the photo ratings, the final dataset, and all of the models, tables and figures. These go into `DATA/intermediate/`, `DATA/final/` and `OUTPUT/`, which are listed in `.gitignore` so that git doesn't save them.
+
+**The photos are not included either.** Listing photos belong to the hosts who took them, so we can't share them. The notebook downloads them again from Airbnb into `DATA/photos/` (also ignored by git).
 
 ## 1. Software and platform
 
-**Software**
-- **Python 3.11.** Python 3.14 is *not* supported, because the PyTorch build used does not support it yet.
-- **Jupyter**, to run `SCRIPTS/analysis_pipeline.ipynb` (installed into the environment in step 3 below). VS Code's notebook editor also works.
-- **Or Google Colab**, which needs no local installation (see "Running in Google Colab" below).
+**What you need**
+- **Python 3.11.** Newer versions such as 3.14 won't work yet, because the version of PyTorch we use doesn't support them.
+- **Jupyter** (installed in Part C below) or **VS Code**, to open and run the notebook.
+- **Or Google Colab**, which runs in your browser and needs nothing installed (see "Running in Google Colab" below).
 
-**Add-on Python packages** (exact versions are in `requirements.txt`)
-| Package | Used for |
+**Python packages** (exact versions are in `requirements.txt`)
+| Package | What it's used for |
 |---|---|
-| `pandas`, `numpy` | Data handling |
-| `requests`, `pillow` | Downloading and opening photos |
-| `torch`, `torchvision` | Deep-learning backend for the image-quality models |
-| `pyiqa` | Image-quality models: MUSIQ-KonIQ, MUSIQ-AVA, CLIP-IQA |
-| `statsmodels`, `patsy`, `scipy` | Regression models, robust standard errors, statistical tests |
-| `matplotlib` | Figures |
+| `pandas`, `numpy` | Working with tables of data |
+| `requests`, `pillow` | Downloading and opening the photos |
+| `torch`, `torchvision` | Running the image-quality models (PyTorch) |
+| `pyiqa` | The image-quality models themselves: MUSIQ-KonIQ, MUSIQ-AVA, CLIP-IQA |
+| `statsmodels`, `patsy`, `scipy` | Regression models and statistical tests |
+| `matplotlib` | Charts |
 
-**Platform**
-- Windows 11, on a laptop with an Intel Core Ultra 9 288V CPU and Intel Arc 140V integrated GPU.
-- The photo scoring ran on the integrated GPU through PyTorch's Intel GPU (`xpu`) build. Scoring also runs on CPU only, just more slowly, and works on macOS and Linux (see step 3 below).
+**The computer we used**
+- A Windows 11 laptop with an Intel Core Ultra 9 288V processor and an Intel Arc 140V graphics chip.
+- The photos were rated on the Intel graphics chip, using the Intel GPU (`xpu`) version of PyTorch. The code also works without it (on the regular processor, just more slowly) and on macOS and Linux.
 
 ## 2. Map of documentation
 
 ```
-DS4002-Project-3/
+SKVCS3/
 ├── README.md                          This file
-├── LICENSE.md                         MIT License
-├── .gitignore                         Files git should not track (photos, notebook outputs, virtual environment)
-├── requirements.txt                   Pinned Python package versions
 ├── CS3 Hook Document.pdf              The case-study hook
+├── LICENSE.md                         MIT License
+├── requirements.txt                   Python packages and versions
+├── .gitignore                         Files git should not save (photos, results, virtual environment)
 │
 ├── Supplemental Materials/
 │   └── README.md                      What the folder holds
 │
 ├── SCRIPTS/
-│   └── analysis_pipeline.ipynb        The whole pipeline, steps 1–9:
-│                                        1 Filter listings, draw the sample, download photos
-│                                        2 Score each photo with MUSIQ-KonIQ, MUSIQ-AVA, CLIP-IQA
-│                                        3 Clean variables, train/test split, standardize scores
-│                                        4 Fit regression models M1, M2, M3 on the training set
-│                                        5 Explanatory figures: price by borough/bedrooms, photo-score distributions
-│                                        6 Statistical tests: VIF, partial F-test, t-tests, test-set ΔR², bootstrap CI
-│                                        7 Test-set error (MAE) by model and borough; M3 photo effects by borough
-│                                        8 Draw 100 random photos and build the manual review page
-│                                       8b Write our manual review labels for those photos
-│                                        9 Summarize the review and refit the models without flagged photos
+│   └── analysis_pipeline.ipynb        The whole project, in steps 1–9 (see Part D below)
 │
 ├── DATA/
-│   ├── README.md                      Data metadata: summary, provenance, license, ethics, data dictionary, plots
+│   ├── README.md                      About the data: source, license, ethics, column descriptions
 │   ├── raw/
-│   │   └── listings.csv               Raw Inside Airbnb NYC data, Sept 2026 scrape (initial data)
-│   ├── photos/                        Downloaded listing photos (created by step 1)
-│   ├── intermediate/                  (created by steps 1–2)
-│   │   ├── sample_listings.csv        The sampled listings (personal host fields removed)
-│   │   └── photo_scores.csv           Raw photo scores: id, musiq_koniq, musiq_ava, clipiqa
-│   └── final/                         (created by step 3)
-│       └── analysis_data.csv          Final dataset used for modelling
+│   │   └── listings.csv               The raw Inside Airbnb NYC data (September 2026)
+│   ├── photos/                        Downloaded listing photos            (created by step 1)
+│   ├── intermediate/                                                       (created by steps 1–2)
+│   │   ├── sample_listings.csv        The ~2,000 sampled listings, with hosts' personal details removed
+│   │   └── photo_scores.csv           The three photo ratings for each listing
+│   └── final/                                                              (created by step 3)
+│       └── analysis_data.csv          The final dataset the models use
 │
-└── OUTPUT/                            (created by the notebook)
-    ├── photo_review.html              Manual photo review page (step 8)
-    ├── models/                        (step 4)
-    │   ├── m1.pickle                  M1 baseline model (listing details only)
-    │   ├── m2.pickle                  M2 photo model (M1 + three photo scores)
-    │   ├── m3.pickle                  M3 interaction model (M2 + photo score × borough)
-    │   └── model_specs.md             Exact formula, number of parameters and training N for each model
-    ├── tables/
-    │   ├── dropped_photos.csv         Listings dropped because their photo could not be downloaded (step 1)
-    │   ├── dropped_photo_check.csv    Dropped vs kept listings: price, borough and room type (step 1)
-    │   ├── score_failures.csv         Photos that failed to score (step 2)
-    │   ├── runtime_log.csv            How long downloading and scoring took, and on which device (steps 1–2)
-    │   ├── standardization_params.csv Training-set mean and SD used to standardize each score (step 3)
-    │   ├── vif.csv                    Variance inflation factors (step 6)
-    │   ├── f_test.csv                 Partial F-test, M2 vs M1 (step 6)
-    │   ├── t_tests.csv                t-tests for each photo score in M2 (step 6)
-    │   ├── hypothesis_test_summary.csv Summary of all test criteria (step 6)
-    │   ├── bootstrap_samples.csv      1,000 bootstrap ΔR² values (step 6)
-    │   ├── mae_model_comparison.csv   Test-set MAE, median error and R² by model, with bootstrap CIs (step 7)
-    │   ├── mae_by_borough.csv         Test-set MAE for each model within each borough group (step 7)
-    │   ├── photo_effects_by_borough.csv Effect of each photo score on price in each borough, from M3 (step 7)
-    │   ├── photo_review_sample.csv    The 100 listings drawn for the manual review (step 8)
-    │   ├── photo_review_results.csv   Label for each reviewed photo (our labels from step 8b, or yours from the review page)
-    │   ├── photo_review_summary.csv   Count and % of each review label (step 9)
-    │   └── photo_review_robustness.csv F-test and ΔR² with and without flagged photos (step 9)
-    └── figures/
-        ├── price_by_borough.png           Median nightly price by borough (step 5)
-        ├── price_by_bedrooms_room_type.png Median nightly price by bedrooms and room type (step 5)
-        ├── photo_score_distributions.png  Histograms of the three photo scores (step 5)
-        ├── photo_scores_by_borough.png    Photo scores by borough group (step 5)
-        ├── mae_model_comparison.png       Bar chart of test-set MAE by model (step 7)
-        ├── mae_by_borough.png             Test-set MAE by model and borough group (step 7)
-        └── photo_effects_by_borough.png   M3 photo-score effects with 95% CIs, by borough (step 7)
+└── OUTPUT/                                                                 (created by the notebook)
+    ├── photo_review.html              Web page for checking photos by hand  (step 8)
+    ├── models/                        The fitted models M1, M2 and M3, and their formulas (step 4)
+    ├── tables/                        Results tables (steps 1–9), for example:
+    │   ├── t_tests.csv                    Is each photo rating linked to price? (step 6)
+    │   ├── hypothesis_test_summary.csv    Summary of all the statistical tests (step 6)
+    │   ├── mae_model_comparison.csv       Prediction error in dollars for each model (step 7)
+    │   └── photo_effects_by_borough.csv   How much photos matter in each borough (step 7)
+    └── figures/                       Charts of prices, photo ratings and model results (steps 5 and 7)
 ```
 
-## 3. Instructions for reproducing the results
+## 3. How to reproduce the results
 
-The repository holds only the raw data and the code. Running `SCRIPTS/analysis_pipeline.ipynb` once creates everything else: the sample, the photos, the photo scores, the analysis dataset, and the models, tables and figures. A full run takes about 30–60 minutes, most of it downloading and scoring the photos.
+One notebook does all the work. The first time you run it, it takes about **30–60 minutes**, mostly to download and rate about 2,000 photos.
 
-A new run may not match our results exactly. Airbnb hosts delete or replace photos over time, so a later download can lose a few more listings, recover one, or get a different photo. Scores computed on CPU also differ from the GPU scores in about the 4th decimal place.
+Your numbers may differ slightly from ours. Hosts delete or change their photos over time, so a later download may lose a few more listings (or find one that was missing before). Photo ratings made on a regular processor (CPU) also differ from our graphics-chip ratings in about the 4th decimal place. Everything random in the notebook uses the same starting point (seed 42), so the rest is repeatable.
 
-All commands are run in a terminal **from the top-level repository folder** (`DS4002-Project-3/`). All random steps use seed 42.
+Run all commands in a terminal, **inside the repository folder** (`SKVCS3/`).
 
-### Step 1: Get the repository
+### Part A: Download the repository
 
 ```bash
-git clone https://github.com/Surya-Vemulapalli/DS4002-Project-3.git
-cd DS4002-Project-3
+git clone https://github.com/Surya-Vemulapalli/SKVCS3.git
+cd SKVCS3
 ```
 
-### Step 2: Install Python 3.11
+### Part B: Install Python 3.11
 
-Download Python 3.11 from https://www.python.org/downloads/ and install it.
-- On Windows, check that `py -3.11 --version` prints `Python 3.11.x`.
-- On macOS/Linux, check that `python3.11 --version` does.
+Download Python 3.11 from https://www.python.org/downloads/ and install it. To check that it worked:
+- On Windows, `py -3.11 --version` should print `Python 3.11.x`.
+- On macOS/Linux, `python3.11 --version` should.
 
-### Step 3: Create a virtual environment and install the packages
+### Part C: Set up a virtual environment
+
+A virtual environment is a private folder (`.venv`) that holds this project's packages, so they don't clash with other Python projects on your computer.
 
 **Windows (PowerShell):**
 ```powershell
@@ -140,7 +131,7 @@ py -3.11 -m venv .venv
 .venv\Scripts\python.exe -m pip install jupyter
 ```
 
-**macOS / Linux, or any computer without an Intel GPU.** The `+xpu` packages in `requirements.txt` only work with Intel GPUs, so install the standard CPU builds of PyTorch instead:
+**macOS / Linux, or any computer without an Intel graphics chip.** The packages marked `+xpu` in `requirements.txt` only work on Intel graphics chips, so install the regular version of PyTorch instead:
 ```bash
 python3.11 -m venv .venv
 .venv/bin/python -m pip install --upgrade pip
@@ -150,78 +141,74 @@ python3.11 -m venv .venv
 .venv/bin/python -m pip install jupyter
 ```
 
-In the commands below, `PY` means your environment's Python:
+Below, `PY` stands for the Python inside your virtual environment:
 - Windows: `.venv\Scripts\python.exe`
 - macOS/Linux: `.venv/bin/python`
 
-### Step 4: Run the notebook
+### Part D: Run the notebook
 
+Open the notebook:
 ```bash
 PY -m jupyter notebook SCRIPTS/analysis_pipeline.ipynb
 ```
-(Or open the notebook in VS Code and choose `.venv` as the kernel.)
+(Or open it in VS Code and choose `.venv` as the kernel.)
 
-1. In the first code cell, leave `RUN_PHOTO_STEPS = True`. Set `DEVICE = "cpu"` if you have no Intel GPU, or if the GPU option gives an error; the default `"auto"` uses the Intel GPU, then CUDA, then the CPU.
-2. Choose **Run → Run All Cells**. The notebook runs, in order:
-   1. **Step 1** (about 2–5 minutes; needs internet)
-      - Keeps "Entire home/apt" and "Private room" listings that have a price, bedrooms, bathrooms and minimum nights.
-      - Keeps one random listing per host.
-      - Draws 500 listings from each of four borough groups: Manhattan, Brooklyn, Queens, and Bronx + Staten Island combined.
-      - Downloads each listing's main photo to `DATA/photos/`.
-      - Drops listings whose photo can't be downloaded.
-   2. **Step 2** (about 20 minutes on the Intel GPU, about 50 minutes on CPU)
-      - Scores each photo with the three models. On the first run, pyiqa also downloads the model weights (about 0.5 GB).
-      - If it is interrupted, run it again: it resumes where it stopped.
-   3. **Step 3** (seconds)
-      - Builds the model variables and makes the 80/20 train/test split.
-      - Standardizes the photo scores using the training set.
-   4. **Step 4** (seconds): fits M1, M2 and M3 on the training rows with HC3 robust standard errors.
-   5. **Step 5** (about 10 seconds): saves four explanatory figures.
-      - Median nightly price by borough, and by bedrooms and room type, for the 18,767 eligible listings.
-      - The photo-score distributions for the final sample.
-   6. **Step 6** (seconds): VIF check, partial F-test (M2 vs M1), t-tests for each photo score, test-set ΔR² and its 95% bootstrap CI.
-   7. **Step 7** (about 10 seconds)
-      - Predicts prices for the test listings with each model and measures the error in dollars (MAE).
-      - Computes a 95% bootstrap CI for each model's improvement over M1.
-      - Calculates how much each photo score moves price in each borough, using M3.
-   8. **Step 8** (seconds): builds the manual photo-review page (see step 6 below).
-   - **Step 8b** (instant): writes the labels from our manual review of those photos to `OUTPUT/tables/photo_review_results.csv`.
-   9. **Step 9** (seconds): summarizes the review labels and refits M1 and M2 without the flagged photos.
+1. Look at the settings in the first code cell. Leave `RUN_PHOTO_STEPS = True`. If your computer has no Intel graphics chip, or you get an error in step 2, set `DEVICE = "cpu"`.
+2. Choose **Run → Run All Cells**. The notebook then runs these steps in order:
 
-Each step prints its row count after every filtering step. Compare these with the expected values below.
+| Step | What it does | Time |
+|---|---|---|
+| 1 | **Picks the listings and downloads their photos.** Keeps whole homes and private rooms that list a price, bedrooms, bathrooms and minimum stay; keeps one listing per host; randomly picks 500 listings from each of four borough groups (Manhattan, Brooklyn, Queens, and the Bronx + Staten Island together); downloads each main photo, and drops listings whose photo no longer exists. | 2–5 min (needs internet) |
+| 2 | **Rates each photo** with the three image-quality models. The first time, it also downloads the models (about 0.5 GB). If it gets interrupted, run it again and it continues where it stopped. | ~20 min on a GPU, ~50 min on a CPU |
+| 3 | **Builds the final dataset.** Turns prices into numbers and takes their log, creates yes/no columns (such as "is it in Brooklyn?"), splits the listings 80/20 into training and test sets, and standardizes the photo ratings. | seconds |
+| 4 | **Fits three models** on the training set. M1 uses listing details only. M2 adds the three photo ratings. M3 also lets the effect of photos be different in each borough. | seconds |
+| 5 | **Draws descriptive charts:** typical price by borough and by number of bedrooms, and how the photo ratings are spread out. | ~10 s |
+| 6 | **Runs the statistical tests.** Do the photo ratings improve M1 (F-test)? Is each rating linked to price (t-tests)? How much does R² go up on the test set, and is that more than chance (bootstrap)? It first checks that the three ratings aren't too similar to each other (VIF). | seconds |
+| 7 | **Measures prediction error in dollars** (MAE) for each model, overall and in each borough, and uses M3 to show how much photos matter in each borough. | ~10 s |
+| 8 | **Builds a web page for checking 100 random photos by hand**, to see whether any are fake, heavily edited, or not of the listing (see Part F). | seconds |
+| 8b | **Fills in our own answers** from that hand check. | instant |
+| 9 | **Repeats the main test without the photos we flagged**, to check that they don't change the conclusion. | seconds |
 
-To re-run the analysis later without downloading and scoring the photos again, set `RUN_PHOTO_STEPS = False`. Steps 1–3 are then skipped, and steps 4–9 reuse the `DATA/final/analysis_data.csv` from your full run; this takes under a minute.
+Each step prints how many listings are left after each filter, so you can compare with the numbers in Part E.
 
-### Running in Google Colab (instead of steps 1–4)
+**Running it again later?** Set `RUN_PHOTO_STEPS = False` to skip steps 1–3 (downloading and rating the photos) and reuse the dataset from your first run. The rest takes under a minute.
 
-1. Open the notebook in Colab: **[Open in Google Colab](COLAB_LINK_PLACEHOLDER)**. (Or, in Colab, choose **File → Open notebook → GitHub**, enter `Surya-Vemulapalli/SKVCS3`, and open `SCRIPTS/analysis_pipeline.ipynb`.)
-2. Choose **Runtime → Change runtime type → T4 GPU**, so photo scoring runs on a GPU (a CPU runtime takes 30–90 minutes).
-3. Choose **Runtime → Run all**. Step 0.1 of the notebook clones this repository and installs pyiqa. With `COLAB_SAVE_TO_DRIVE = True` (the default) it asks for access to your Google Drive and works in `My Drive/SKVCS3/`, so your photos and results are kept after the session ends.
-4. If Colab asks you to restart the session after installing pyiqa, restart it and choose **Run all** again.
+### Running in Google Colab (instead of Parts A–D)
 
-Colab uses its own package versions and an NVIDIA GPU, so the scores and results can differ from ours in the last decimal places. To use the photo-review page (step 6 below), download `OUTPUT/photo_review.html` from Drive and open it in your browser.
+Google Colab runs the notebook in your browser, on Google's computers, so you don't need to install anything.
 
-### Step 5: Check your results against these values
+1. Open the notebook in Colab: **[Open in Google Colab](COLAB_LINK_PLACEHOLDER)**. (Or, in Colab, choose **File → Open notebook → GitHub**, type `Surya-Vemulapalli/SKVCS3`, and open `SCRIPTS/analysis_pipeline.ipynb`.)
+2. Choose **Runtime → Change runtime type → T4 GPU**, so the photos are rated on a GPU. Without it, step 2 takes 30–90 minutes.
+3. Choose **Runtime → Run all**. The notebook first copies this repository into Colab and installs `pyiqa`. It asks for permission to use your Google Drive, and saves everything in `My Drive/SKVCS3/`, so your photos and results are still there after you close Colab. (To skip Google Drive, set `COLAB_SAVE_TO_DRIVE = False`; then your files disappear when the session ends.)
+4. If Colab asks you to restart the session after installing `pyiqa`, restart it and choose **Run all** again.
 
-| Check | Our value |
+Colab uses its own package versions and a different GPU, so your results can differ from ours in the last decimal places. To use the photo-checking page (Part F), download `OUTPUT/photo_review.html` from your Google Drive and open it in your browser.
+
+### Part E: Check your results
+
+Compare your numbers with ours:
+
+| What to check | Our value |
 |---|---|
 | Listings after filtering (step 1) | 18,767 |
-| Listings after one per host (step 1) | 9,518 |
-| Sampled listings (step 1) | 2,000 (500 per borough group) |
+| Listings after keeping one per host (step 1) | 9,518 |
+| Listings sampled (step 1) | 2,000 (500 per borough group) |
 | Listings with a usable photo | 1,972 (28 dropped)* |
-| Train / test rows | 1,578 / 394* |
-| Parameters in M1 / M2 / M3 | 11 / 14 / 23 |
-| Partial F-test, M2 vs M1 (step 6) | F(3, 1564) = 5.69, p ≈ 0.0007* |
-| Test-set ΔR², M2 − M1 (step 6) | 0.0097* |
-| Test-set MAE, M1 / M2 / M3 (step 7) | $93.11 / $91.63 / $92.62* |
+| Training / test listings | 1,578 / 394* |
+| Number of coefficients in M1 / M2 / M3 | 11 / 14 / 23 |
+| F-test: do photo ratings improve M1? (step 6) | F(3, 1564) = 5.69, p ≈ 0.0007* |
+| Increase in test-set R² from adding photos (step 6) | 0.0097* |
+| Average prediction error, M1 / M2 / M3 (step 7) | $93.11 / $91.63 / $92.62* |
 
-\* From our run, with photos downloaded on November 16, 2026. Your values can shift a little if photos have disappeared or come back since then.
+\* From our run, with photos downloaded on November 16, 2026. Your values can be slightly different if photos have been deleted (or restored) since then.
 
-### Step 6: Reproduce the manual photo review
+### Part F: The hand check of 100 photos
 
-Step 8 of the notebook randomly picks 100 listings (seed 42) and creates the review page `OUTPUT/photo_review.html`. The labels themselves were given by hand, so they cannot be computed; with the default `USE_OUR_REVIEW_LABELS = True`, step 8b writes the labels from our review, and step 9 reproduces our robustness check. Our review flagged 4 of 100 photos; without them, the F-test p ≈ 0.0007 and test ΔR² = 0.0088.
+The image-quality models can't tell whether a photo is real. A computer-generated image or a heavily edited photo could still get a high rating. So we checked 100 random photos by hand. Step 8 picks the photos (the same 100 every time) and makes the web page `OUTPUT/photo_review.html` for checking them.
 
-To do the review yourself instead:
+Because people did the checking, the answers can't be calculated. Instead, step 8b fills in our answers (`USE_OUR_REVIEW_LABELS = True` in the settings), and step 9 repeats our check. We flagged 4 of the 100 photos as not showing the listing; without them, the results barely changed (F-test p ≈ 0.0007, test-set R² increase 0.0088).
+
+To do the check yourself:
 1. Set `USE_OUR_REVIEW_LABELS = False` in the notebook's first code cell, and run the notebook.
-2. Open `OUTPUT/photo_review.html` in a web browser (it needs internet to load the photos). Click one label for each photo, then click **Download results** and move `photo_review_results.csv` into `OUTPUT/tables/`.
-3. Run the step 9 cells again. They summarize your labels and refit M1 and M2 without the flagged photos.
+2. Open `OUTPUT/photo_review.html` in your web browser (it needs internet to show the photos). Pick one label for each photo, then click **Download results** and move the downloaded `photo_review_results.csv` into `OUTPUT/tables/`.
+3. Run the step 9 cells again. They summarize your answers and repeat the test without the photos you flagged.
