@@ -71,7 +71,9 @@ SKVCS3/
 ├── .gitignore                         Files git should not save (photos, results, virtual environment)
 │
 ├── Supplemental Materials/
-│   └── README.md                      What the folder holds
+│   ├── README.md                      What each source is and why it is useful
+│   ├── references.md                  Full citations for the sources
+│   └── (PDFs)                         The blog post and articles
 │
 ├── SCRIPTS/
 │   └── analysis_pipeline.ipynb        The whole project, in steps 1–9 (see Part D below)
@@ -177,7 +179,7 @@ Each step prints how many listings are left after each filter, so you can compar
 
 Google Colab runs the notebook in your browser, on Google's computers, so you don't need to install anything.
 
-1. Open the notebook in Colab: **[Open in Google Colab](COLAB_LINK_PLACEHOLDER)**. (Or, in Colab, choose **File → Open notebook → GitHub**, type `Surya-Vemulapalli/SKVCS3`, and open `SCRIPTS/analysis_pipeline.ipynb`.)
+1. Open the notebook in Colab: **[Open in Google Colab](https://colab.research.google.com/github/Surya-Vemulapalli/SKVCS3/blob/main/SCRIPTS/analysis_pipeline.ipynb)**. (Or, in Colab, choose **File → Open notebook → GitHub**, type `Surya-Vemulapalli/SKVCS3`, and open `SCRIPTS/analysis_pipeline.ipynb`.)
 2. Choose **Runtime → Change runtime type → T4 GPU**, so the photos are rated on a GPU. Without it, step 2 takes 30–90 minutes.
 3. Choose **Runtime → Run all**. The notebook first copies this repository into Colab and installs `pyiqa`. It asks for permission to use your Google Drive, and saves everything in `My Drive/SKVCS3/`, so your photos and results are still there after you close Colab. (To skip Google Drive, set `COLAB_SAVE_TO_DRIVE = False`; then your files disappear when the session ends.)
 4. If Colab asks you to restart the session after installing `pyiqa`, restart it and choose **Run all** again.
